@@ -1,8 +1,11 @@
-show selected stop highlight
+show current stop highlighted on the map with a bigger dot
 
-show direction arrows
+show direction of buses as an arrow up on right and down on left
+on either side of the map line. also include a small NSEW cardinal direction letter
 
-buses further from line and bigger
+move buses further from line and slightly bigger
+
+slightly more room between stop names and buses
 
 add if eta is live or not
 

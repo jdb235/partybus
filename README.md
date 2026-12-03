@@ -20,6 +20,8 @@ The map needs a TrueType font. It looks at `$MAP_FONT`, `assets/fonts/*.ttf`, th
 - `/kindle_display/<stop_id>` or `/kindle_display/?stop=<stop_id>` picks the stop. The default is `12539`.
 - `?route=<route>` shows a different route on the map. By default it's the route with the most scheduled trips at the stop.
 
+The stop you're viewing is circled on the map.
+
 The page refreshes every 60 seconds and only repaints what changed, to avoid e-ink flashing.
 
 ## Layout

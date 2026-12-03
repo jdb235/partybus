@@ -20,6 +20,8 @@
     }
     #map-img { position: absolute; top: 0; left: 0; display: block; }
     .bus { position: absolute; display: block; }
+    /* Selected stop: a ring on the route line. */
+    .mark { position: absolute; display: block; background: white; border-style: solid; border-color: black; border-radius: 50%; }
     #map-label {
       position: absolute;
       top: 50%; left: 0; right: 0;
@@ -50,7 +52,6 @@
   <div id="board">
   <h1 id="stop">Bus departures</h1>
   <div id="status">Loading...</div>
-
   <table>
     <thead>
       <tr>
@@ -224,6 +225,34 @@
       }
     }
 
+    // The map stop with this stop_id, or null.
+    function findStop(stopId) {
+      var i, j, stops;
+      for (i = 0; i < mapLayout.directions.length; i++) {
+        stops = mapLayout.directions[i].stops;
+        for (j = 0; j < stops.length; j++) {
+          if (stops[j].stop_id === stopId) { return stops[j]; }
+        }
+      }
+      return null;
+    }
+
+    // Ring the shown stop on the route line. Called once per map load,
+    // before the buses, so buses are drawn on top.
+    function drawMark(scale) {
+      var stop = findStop(STOP_ID);
+      if (!stop) { return; }
+      var d = mapLayout.bus_icon_w * 0.6 * scale;
+      var border = Math.max(3, Math.round(d / 4));
+      var el = document.createElement('div');
+      el.className = 'mark';
+      el.style.borderWidth = border + 'px';
+      el.style.width = el.style.height = (d - 2 * border) + 'px';
+      el.style.left = (mapLayout.line_x * scale - d / 2) + 'px';
+      el.style.top = (stop.y * scale - d / 2) + 'px';
+      document.getElementById('map').appendChild(el);
+    }
+
     function updateBuses() {
       if (!mapLayout) { return; }
       getJSON('/vehicles/' + mapLayout.route_id, function (data) {
@@ -249,6 +278,7 @@
         img.style.height = (layout.height / ratio) + 'px';
         img.onload = function () {
           setMapLabel('');
+          drawMark(img.offsetWidth / layout.width);
           updateBuses();
         };
         img.src = '/assets/file/' + layout.image;
