@@ -23,7 +23,8 @@ from PIL import Image, ImageDraw, ImageFont
 # default size; render() takes any size (e.g. a panel of the display page) and
 # scales the horizontal measurements below with the width.
 WIDTH, HEIGHT = 1072, 1448
-MARGIN = 24
+MARGIN = 24               # left of the labels
+RIGHT_GAP = 4             # right of the northbound bus lane: the drawing hugs the right edge
 ROWS_TOP = 40             # first and last labelled stop, from the top / bottom
 ROWS_BOTTOM_GAP = 80
 LINE_W = 8
@@ -261,13 +262,13 @@ def render(route, update_time, patterns, width=WIDTH, height=HEIGHT):
             return ref_stops[row['ref']]['name']
         return other_stops[row['other']]['name']
 
-    # Horizontal layout, centred: [labels][gap][S lane][gap][line][gap][N lane]
+    # Horizontal layout, against the right edge: [labels][gap][S lane][gap][line][gap][N lane]
     img = Image.new('L', (width, height), WHITE)
     draw = ImageDraw.Draw(img)
     icon = bus_icon(round(BUS_ICON_W * sx))
     icon_w = icon.width
     right_part = label_gap + icon_w + LANE_GAP + LINE_W + LANE_GAP + icon_w
-    max_label_w = width - 2 * margin - right_part
+    max_label_w = width - margin - RIGHT_GAP - right_part
 
     # Font: as big as the row spacing allows, but small enough that the
     # longest name fits the label column.
@@ -279,7 +280,7 @@ def render(route, update_time, patterns, width=WIDTH, height=HEIGHT):
 
     names = [_fit(draw, n, font, max_label_w) for n in raw_names]
     label_w = max(draw.textlength(n, font=font) for n in names)
-    left = (width - label_w - right_part) / 2
+    left = width - RIGHT_GAP - right_part - label_w
     label_right = left + label_w
     lane_s = label_right + label_gap + icon_w / 2
     line_x = round(label_right + label_gap + icon_w + LANE_GAP + LINE_W / 2)
@@ -291,7 +292,7 @@ def render(route, update_time, patterns, width=WIDTH, height=HEIGHT):
     for y, name in zip(label_y, names):
         draw.line([(x_left_edge, y), (x_left_edge - TICK_LEN, y)], fill=BLACK, width=4)
         draw.text((label_right, y), name, font=font, fill=BLACK, anchor='rm')
-    draw.text((width - margin, height - 8), 'Schedule data ' + update_time,
+    draw.text((width - RIGHT_GAP, height - 8), 'Schedule data ' + update_time,
               font=fonts(max(MIN_FONT, round(18 * sx))), fill=GREY, anchor='rd')
 
     layout = {
