@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bus departures</title>
+  <style>
+    body {
+      margin: 30px;
+      background: white;
+      color: black;
+      font-family: Arial, sans-serif;
+    }
+    /* Old Kindle WebKit: floats + absolute positioning, no flex/grid/calc. */
+    #board { float: left; width: 48%; }
+    #map {
+      position: absolute;
+      top: 30px; bottom: 30px; right: 30px; left: 52%;
+      text-align: center;
+    }
+    #map-img { position: absolute; top: 0; left: 0; display: block; }
+    .bus { position: absolute; display: block; }
+    #map-label {
+      position: absolute;
+      top: 50%; left: 0; right: 0;
+      margin-top: -20px;
+      font-size: 32px; color: #666;
+    }
+    h1 { font-size: 48px; margin: 0 0 12px; }
+    #status { font-size: 24px; margin-bottom: 20px; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    th { text-align: left; font-size: 22px; border-bottom: 4px solid black; padding: 10px 8px; }
+    td { font-size: 32px; border-bottom: 2px solid #999; padding: 24px 8px; overflow: hidden; }
+    .route { width: 20%; font-weight: bold; }
+    .time { width: 26%; text-align: right; font-weight: bold; white-space: nowrap; }
+    @media (max-width: 700px) {
+      body { margin: 12px; }
+      #board { float: none; width: 100%; }
+      #map { position: relative; top: auto; bottom: auto; right: auto; left: auto; height: 240px; margin-top: 20px; }
+      #map-label { font-size: 18px; margin-top: -10px; }
+      h1 { font-size: 32px; }
+      #status, th { font-size: 15px; }
+      td { font-size: 20px; padding: 18px 5px; }
+      .route { width: 20%; }
+      .time { width: 25%; }
+    }
+  </style>
+</head>
+<body>
+  <div id="board">
+  <h1 id="stop">Bus departures</h1>
+  <div id="status">Loading...</div>
+
+  <table>
+    <thead>
+      <tr>
+        <th class="route">Route</th>
+        <th>Destination</th>
+        <th class="time">In</th>
+      </tr>
+    </thead>
+    <tbody id="departures"></tbody>
+  </table>
+  </div>
+
+  <!-- Route map, drawn by assets/ at this panel's exact pixel size, with live bus icons on top. -->
+  <div id="map"><img id="map-img" alt=""><div id="map-label">Loading map...</div></div>
+
+  <script>
+    // Served by rtd-proxy's kindle_display blueprint; predictions come from the same origin.
+    var DEFAULT_STOP_ID = '12539';
+
+    // /kindle_display/12345 selects a stop; ?stop=12345 also works.
+    // The default is 12539. The map shows the stop's main route (the one with
+    // the most scheduled trips there); ?route=208 picks another.
+    function getStopId() {
+      var pathMatch = window.location.pathname.match(/\/([0-9]+)\/?$/);
+      if (pathMatch) { return pathMatch[1]; }
+      var queryMatch = window.location.search.match(/[?&]stop=([0-9]+)(?:&|$)/);
+      return queryMatch ? queryMatch[1] : DEFAULT_STOP_ID;
+    }
+
+    var STOP_ID = getStopId();
+    var API_URL = '/predictions/' + STOP_ID;
+    var ROUTE_MATCH = window.location.search.match(/[?&]route=([A-Za-z0-9-]+)(?:&|$)/);
+    var lastRows = '';
+    var mapLayout = null;
+    var lastBuses = '';
+
+    function cell(row, value, className) {
+      var td = document.createElement('td');
+      td.className = className || '';
+      td.appendChild(document.createTextNode(value));
+      row.appendChild(td);
+    }
+
+    function show(data) {
+      var predictions = data.predictions;
+      if (!predictions || typeof predictions.length !== 'number') {
+        throw new Error('Invalid response');
+      }
+
+      // The stop name comes from the API, not from hardcoded HTML.
+      if (data.stop_name) {
+        if (document.getElementById('stop').textContent !== data.stop_name) {
+          document.getElementById('stop').textContent = data.stop_name;
+          document.title = data.stop_name;
+        }
+      }
+
+      // Avoid repainting the e-ink screen if the departures have not changed.
+      var rowsKey = JSON.stringify(predictions);
+      if (rowsKey === lastRows) { return; }
+      lastRows = rowsKey;
+
+      var body = document.getElementById('departures');
+      var fragment = document.createDocumentFragment();
+      var i, p, tr, mins;
+
+      for (i = 0; i < predictions.length; i++) {
+        p = predictions[i];
+        tr = document.createElement('tr');
+        mins = Number(p.minutes);
+        cell(tr, String(p.route || '-'), 'route');
+        cell(tr, String(p.headsign || '-'), '');
+        cell(tr, isNaN(mins) ? '-' : (mins <= 0 ? 'Due' : mins + ' min'), 'time');
+        fragment.appendChild(tr);
+      }
+
+      if (predictions.length === 0) {
+        tr = document.createElement('tr');
+        cell(tr, 'No departures', '');
+        tr.firstChild.colSpan = 3;
+        fragment.appendChild(tr);
+      }
+
+      while (body.firstChild) { body.removeChild(body.firstChild); }
+      body.appendChild(fragment);
+    }
+
+    function getJSON(url, done) {
+      var xhr = new XMLHttpRequest();
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4) { return; }
+        var data = null;
+        if (xhr.status === 200) {
+          try { data = JSON.parse(xhr.responseText); } catch (e) {}
+        }
+        done(data);
+      };
+      xhr.open('GET', url, true);
+      xhr.setRequestHeader('Cache-Control', 'no-cache');
+      xhr.send(null);
+    }
+
+    function setMapLabel(text) {
+      var el = document.getElementById('map-label');
+      if (el.textContent !== text) { el.textContent = text; }
+    }
+
+    // BEGIN busPositions
+    // Where to draw each vehicle, in map pixels: [{x, y, id}].
+    // A bus STOPPED_AT a stop sits on it; one heading to a stop sits halfway
+    // from the previous stop (INCOMING_AT: three quarters of the way).
+    // Vehicles whose stop isn't on the map are left out.
+    function busPositions(layout, vehicles) {
+      var out = [], i, j, k, v, dirs, d, stops, y;
+      for (i = 0; i < vehicles.length; i++) {
+        v = vehicles[i];
+        if (!v.stop_id) { continue; }
+        dirs = [];
+        for (j = 0; j < layout.directions.length; j++) {
+          d = layout.directions[j];
+          if (v.direction_id === null || v.direction_id === undefined ||
+              String(d.direction_id) === String(v.direction_id)) {
+            dirs.push(d);
+          }
+        }
+        y = null;
+        for (j = 0; j < dirs.length && y === null; j++) {
+          stops = dirs[j].stops;
+          for (k = 0; k < stops.length; k++) {
+            if (stops[k].stop_id !== v.stop_id) { continue; }
+            if (k === 0 || v.status === 'STOPPED_AT' || !v.status) {
+              y = stops[k].y;
+            } else {
+              y = stops[k - 1].y + (stops[k].y - stops[k - 1].y) *
+                  (v.status === 'INCOMING_AT' ? 0.75 : 0.5);
+            }
+            out.push({ x: layout.lanes[dirs[j].lane], y: y, id: String(v.vehicle_id) });
+            break;
+          }
+        }
+      }
+      return out;
+    }
+    // END busPositions
+
+    function drawBuses(positions) {
+      // Only touch the page when a bus actually moved (e-ink repaints are slow).
+      var key = JSON.stringify(positions);
+      if (key === lastBuses) { return; }
+      lastBuses = key;
+
+      var panel = document.getElementById('map');
+      var old = panel.getElementsByTagName('img');
+      var i, img;
+      for (i = old.length - 1; i >= 0; i--) {
+        if (old[i].className === 'bus') { panel.removeChild(old[i]); }
+      }
+      // The map is drawn in device pixels; the page is laid out in CSS pixels.
+      var scale = document.getElementById('map-img').offsetWidth / mapLayout.width;
+      var w = mapLayout.bus_icon_w * scale, h = mapLayout.bus_icon_h * scale;
+      for (i = 0; i < positions.length; i++) {
+        img = document.createElement('img');
+        img.className = 'bus';
+        img.src = '/assets/bus.png?w=' + mapLayout.bus_icon_w;
+        img.alt = 'Bus ' + positions[i].id;
+        img.style.width = w + 'px';
+        img.style.height = h + 'px';
+        img.style.left = (positions[i].x * scale - w / 2) + 'px';
+        img.style.top = (positions[i].y * scale - h / 2) + 'px';
+        panel.appendChild(img);
+      }
+    }
+
+    function updateBuses() {
+      if (!mapLayout) { return; }
+      getJSON('/vehicles/' + mapLayout.route_id, function (data) {
+        if (data && data.vehicles) { drawBuses(busPositions(mapLayout, data.vehicles)); }
+      });
+    }
+
+    // Ask for the map at the panel's exact size in device pixels; the server
+    // makes it if it doesn't exist yet for the current schedule.
+    function loadMap() {
+      var panel = document.getElementById('map');
+      var cssW = panel.clientWidth, cssH = panel.clientHeight;
+      if (!cssW || !cssH) { return; }
+      var ratio = window.devicePixelRatio || 1;
+      var url = '/assets/stop/' + STOP_ID + '.json?w=' + Math.round(cssW * ratio) +
+                '&h=' + Math.round(cssH * ratio);
+      if (ROUTE_MATCH) { url += '&route=' + ROUTE_MATCH[1]; }
+      getJSON(url, function (layout) {
+        if (!layout) { setMapLabel('Map unavailable'); return; }
+        mapLayout = layout;
+        var img = document.getElementById('map-img');
+        img.style.width = (layout.width / ratio) + 'px';
+        img.style.height = (layout.height / ratio) + 'px';
+        img.onload = function () {
+          setMapLabel('');
+          updateBuses();
+        };
+        img.src = '/assets/file/' + layout.image;
+      });
+    }
+
+    function update() {
+      var xhr = new XMLHttpRequest();
+      xhr.onreadystatechange = function () {
+        if (xhr.readyState !== 4) { return; }
+        if (xhr.status === 200) {
+          try {
+            show(JSON.parse(xhr.responseText));
+            if (document.getElementById('status').textContent !== 'Updates every minute') {
+              document.getElementById('status').textContent = 'Updates every minute';
+            }
+            return;
+          } catch (e) {}
+        }
+        document.getElementById('status').textContent = 'Connection error - retrying...';
+      };
+      xhr.open('GET', API_URL, true);
+      // Stop older browsers from serving a cached response.
+      xhr.setRequestHeader('Cache-Control', 'no-cache');
+      xhr.send(null);
+    }
+
+    update();
+    loadMap();
+    setInterval(function () {
+      update();
+      updateBuses();
+    }, 60000);
+  </script>
+</body>
+</html>

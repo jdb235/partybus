@@ -1,57 +1,58 @@
-# Live bus departures — stop 12539
+# Partybus: RTD departure board for a Kindle
 
-A single-file bus departures display using HTML, CSS, and vanilla JavaScript. All settings, API requests, display rendering, and automatic refresh behavior are inside **`index.html`**. No external JavaScript libraries are needed.
+An e-ink departure board for RTD Denver stops, made for a jailbroken Kindle Paperwhite 3. The left half of the screen lists the next arrivals at a stop. The right half is a map of the stop's route with live bus positions.
 
-`dev_server.py` is **only** a static file web server: it does not request, modify, or proxy bus predictions.
+A small Flask server does the work the Kindle's old browser can't: it reads RTD's GTFS-Realtime protobuf feeds, adds names from the static GTFS, and draws the route maps. The goal is to run both the server and the browser on the Kindle itself.
 
-## Run on your local network (development)
+## Running
 
-Install Python 3 if needed. Open a terminal in this folder and run:
-
-```sh
-python3 dev_server.py
+```bash
+pip install -r requirements.txt
+python main.py
 ```
 
-On your development computer, visit `http://localhost:8000`.
+Then open `http://localhost:8080/kindle_display/12539` (or any RTD stop ID). The server listens on port 8080; set `PORT` to change it.
 
-On another device on the same LAN, visit `http://YOUR-COMPUTER-IP:8000` (for example, `http://192.168.1.42:8000`).
+The map needs a TrueType font. It looks at `$MAP_FONT`, `assets/fonts/*.ttf`, the Kindle's `/usr/java/lib/fonts`, and common Linux font paths.
 
-To find your computer's IP address:
+## Display options
 
-- Linux: `hostname -I`
-- macOS (usually Wi-Fi): `ipconfig getifaddr en0`
-- Windows: `ipconfig` (look for the active adapter's IPv4 address)
+- `/kindle_display/<stop_id>` or `/kindle_display/?stop=<stop_id>` picks the stop. The default is `12539`.
+- `?route=<route>` shows a different route on the map. By default it's the route with the most scheduled trips at the stop.
 
-The server listens on `0.0.0.0` by default, so other LAN devices can connect if their network and your computer's firewall allow port 8000. Set a different port if needed: `python3 dev_server.py --port 9000`.
+The page refreshes every 60 seconds and only repaints what changed, to avoid e-ink flashing.
 
-## API requests (in both development and standalone use)
+## Layout
 
-The browser **directly** requests this URL every 15 seconds:
+| Path | What it is |
+|---|---|
+| `main.py` | Starts the web server and registers the three parts below |
+| `rtd_proxy/` | Fetches RTD's realtime feeds and the daily static GTFS, and serves JSON |
+| `kindle_display/` | The departure board page (`index.html`; plain old-browser-safe JS) |
+| `assets/` | Generates route map PNGs and their stop layouts with Pillow |
 
-```text
-http://10.15.231.250:8080/predictions/12539
+## Endpoints
+
+| Endpoint | Description |
+|---|---|
+| `GET /kindle_display/<stop_id>` | The departure board page |
+| `GET /predictions/<stop_id>` | The next 10 arrivals at a stop: route, headsign, minutes |
+| `GET /vehicles/<route_id>` | Live buses on a route: trip, direction, stop and status |
+| `GET /assets/stop/<stop_id>.json?w=&h=[&route=]` | The map layout for a stop's route at a given size (the map is generated if needed) |
+| `GET /assets/file/<name>` | A generated map PNG or layout JSON |
+| `GET /assets/<route>.png` / `.json` | Full-screen (1072x1448) map and layout |
+| `GET /assets/bus.png?w=` | The bus icon at a given width |
+
+Generated maps are saved in `assets/generated/`, named after the route and the GTFS publication they came from, so a new schedule makes a new map.
+
+To build maps ahead of time:
+
+```bash
+python -m assets SKIP 208               # downloads RTD's GTFS
+python -m assets SKIP --zip gtfs.zip    # uses a local copy
 ```
 
-This happens whether the page is loaded from `http://YOUR-COMPUTER-IP:8000` or directly as a `file://` HTML file. The **display device** itself needs network access to `10.15.231.250:8080`.
+## Data sources
 
-**CORS requirement:** The API is a different origin from your dev server and from the standalone file. The API must permit cross-origin browser requests, usually by returning:
-
-```http
-Access-Control-Allow-Origin: *
-```
-
-Without that response header, the browser can block JavaScript from reading the response **even though the endpoint is reachable**. A Python static web server cannot fix CORS on a separate API. If you're able to modify the API, configure this header there. Browser local-network and `file://` security policies may require extra testing on the final display device.
-
-## Standalone use (no development server)
-
-Copy **only `index.html`** onto the device, then open it in a browser. No Python or development server is needed, as long as the browser permits the request to the API.
-
-## Change settings
-
-Edit the constants near the beginning of the `<script>` section of `index.html`:
-
-- `STOP_ID`: currently `12539`
-- `API_URL`: API host/port and predictions path
-- `POLL_INTERVAL_MS`: 15000 (every 15 seconds)
-
-The departure board uses the API response's `stop_name`, `stop_id`, `route`, `headsign`, `minutes`, `color`, and `text_color` fields.
+- Realtime: `https://open-data.rtd-denver.com/files/gtfs-rt/rtd/TripUpdate.pb` and `VehiclePosition.pb`, cached for 30 seconds.
+- Static GTFS: `https://www.rtd-denver.com/files/gtfs/google_transit.zip`, downloaded at most once a day.

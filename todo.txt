@@ -1,0 +1,29 @@
+show selected stop highlight
+
+show direction arrows
+
+buses further from line and bigger
+
+add if eta is live or not
+
+small text stop id
+
+if stop has multiple routes, show next bus route as default 
+and if tapping on another show that map and do not switch back
+
+add feature to allow showing both directions
+
+add stop picker (and allow 2)
+
+click map, replaces left side with a selector that has N/S or E/W at top, 
+once that chosen, show a few stops adjacent to where in the route user pressed
+then allow selecting one and return to nomrla route display
+
+hamburger menu on top, opens a menu on left that shows "Bus, Route, Stop" as options,
+when one clicked, allow entering multiple buses, multiple stops, or a single route
+
+move all logic onto kindle
+
+on destination tap, toggle destination and direction
+
+next to the stop title, if only one shown, have direction arrow and one letter for cardinal direction
