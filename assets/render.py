@@ -29,15 +29,15 @@ ROWS_BOTTOM_GAP = 80
 LINE_W = 8
 TICK_LEN = 18              # labelled stops, left of the line
 SMALL_TICK_LEN = 8         # other stops, on their direction's side
-LANE_GAP = 8              # between a bus lane and the line
-LABEL_GAP = 44            # between the labels and the southbound lane
+LANE_GAP = 35             # between a bus lane and the line
+LABEL_GAP = 74            # between the labels and the southbound lane
 MAX_FONT = 44
 MIN_FONT = 12
 MATCH_METRES = 120        # stops this close in opposite directions share a row
 LABEL_EVERY = 4           # label about every 4th row...
 LABEL_WINDOW = (3, 6)     # ...anywhere 3-6 rows on, preferring rows served both ways
 
-BUS_ICON_W = 76           # bus icon size on the map, px
+BUS_ICON_W = 90         # bus icon size on the map, px
 BLACK, GREY, WHITE = 0x00, 0x88, 0xFF   # multiples of 0x11 map cleanly to e-ink greys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))

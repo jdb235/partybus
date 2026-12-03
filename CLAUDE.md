@@ -4,7 +4,7 @@ A Flask server with three parts, started by `main.py`:
 
 1. **RTD proxy** (`rtd_proxy/`): fetches RTD Denver's GTFS-Realtime protobuf feeds, adds stop names, headsigns and route short names from the static GTFS, and serves JSON at `/predictions/<stop_id>` (arrivals: route, headsign, minutes) and `/vehicles/<route_id>` (live buses: trip, `direction_id`, `stop_id`, `status`).
 2. **Kindle display** (`kindle_display/`): an e-ink departure board page served at `/kindle_display/<stop_id>`. It reads `/predictions/<stop_id>` from the same origin, so no CORS is needed. The right half of the page is the stop's route map with live bus icons. On load the page asks `/assets/stop/<stop_id>.json?w=&h=` for a map at the panel's exact size in device pixels. The route is the one with the most scheduled trips at the stop, or `?route=` in the page URL. Every 60 seconds the page polls `/vehicles/<route>` alongside the departures, and only redraws icons that moved. The shown stop gets a ring on the map line (`drawMark()`), drawn before the buses so they sit on top.
-3. **Map assets** (`assets/`): generates a route map PNG (a straight line with ticks and stop names on its left, plus a bus lane on each side of the line) and a JSON layout with each stop's pixel position and the lane x positions, saved as `assets/generated/<ROUTE>_<GTFS publish time>[_<W>x<H>].png/.json` (the size is added when it isn't 1072x1448). It's generated on first request. A new schedule gives a new name, and older files for the same route and size are deleted. Endpoints: `/assets/stop/<stop_id>.json?w=&h=[&route=]`, `/assets/file/<name>`, `/assets/<route>.png|.json` (full screen), and `/assets/bus.png?w=`.
+3. **Map assets** (`assets/`): generates a route map PNG (a straight line with ticks and stop names on its left, plus a bus lane on each side of the line) and a JSON layout with each stop's pixel position and the lane x positions, saved as `assets/generated/<ROUTE>_<GTFS publish time>_<code hash>[_<W>x<H>].png/.json` (the size is added when it isn't 1072x1448). It's generated on first request. The code hash is 6 hex digits of `render.py`, `gtfs.py` and `bus_icon.png`. A new schedule or any change to those files gives a new name, and older files for the same route and size are deleted. A name's content never changes, so `/assets/file/` lets browsers cache it for a day; never redraw a map under an existing name, or browsers will pair an old image with a new layout. Endpoints: `/assets/stop/<stop_id>.json?w=&h=[&route=]`, `/assets/file/<name>`, `/assets/<route>.png|.json` (full screen), and `/assets/bus.png?w=`.
 
 The long-term goal is to run the whole thing (server and browser) on a jailbroken Kindle Paperwhite 3 (ARMv7, 512 MB RAM, old WebKit browser).
 
@@ -41,6 +41,11 @@ The long-term goal is to run the whole thing (server and browser) on a jailbroke
 
 ## Running and testing
 
-- **Run:** `python main.py` (uses the `PORT` env var, default 8080), then open `http://localhost:8080/kindle_display/12539`.
+- **Run:** `python main.py` (uses the `PORT` env var, default 8080), then open `http://localhost:8080/kindle_display/12539`. It restarts itself when a Python file changes (Flask's reloader); `RELOAD=0` turns that off, which the Kindle should use to save a process and the once-a-second file checks.
 - **Test without the network:** there are no automated tests. Use `main.app.test_client()` and stub `rtd_proxy.fetch_predictions`, `rtd_proxy.fetch_vehicle_positions` and `rtd_proxy.fetch_static_gtfs` so no requests go to RTD. For maps, put a local zip's bytes in `rtd_proxy.gtfs_zip_cache['data']` with a current `timestamp`, or run the CLI with `--zip`.
-handle commiting to git
+
+## Git
+
+- **Commit your own work without being asked.** When a change is finished and tested, commit it on the current branch (committing on `main` is fine here) with a short imperative message saying what changed and why.
+- Stage only the files you changed, by name. Never commit `assets/generated/` or stray downloads such as `*.pb` feed samples.
+- Don't push unless asked.

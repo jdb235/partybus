@@ -18,6 +18,8 @@ add feature to allow showing both directions
 
 add stop picker (and allow 2)
 
+buses get 
+
 click map, replaces left side with a selector that has N/S or E/W at top, 
 once that chosen, show a few stops adjacent to where in the route user pressed
 then allow selecting one and return to nomrla route display

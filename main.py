@@ -2,6 +2,10 @@
 """Start the web server: the RTD proxy, the Kindle display page and the map assets.
 
     python main.py    (PORT env var, default 8080)
+
+The server restarts itself when a Python file changes. Set RELOAD=0 to turn
+that off (e.g. on the Kindle, where the reloader's second process and its
+once-a-second file checks cost memory and CPU).
 """
 
 import os
@@ -24,4 +28,5 @@ def index():
 
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 8080)))
+    app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 8080)),
+            use_reloader=os.environ.get('RELOAD', '1') != '0')

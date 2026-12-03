@@ -12,10 +12,10 @@
       font-family: Arial, sans-serif;
     }
     /* Old Kindle WebKit: floats + absolute positioning, no flex/grid/calc. */
-    #board { float: left; width: 48%; }
+    #board { float: left; width: 37%; }
     #map {
       position: absolute;
-      top: 30px; bottom: 30px; right: 30px; left: 52%;
+      top: 30px; bottom: 30px; right: 30px; left: 40%;
       text-align: center;
     }
     #map-img { position: absolute; top: 0; left: 0; display: block; }
@@ -35,6 +35,7 @@
     td { font-size: 32px; border-bottom: 2px solid #999; padding: 24px 8px; overflow: hidden; }
     .route { width: 20%; font-weight: bold; }
     .time { width: 26%; text-align: right; font-weight: bold; white-space: nowrap; }
+    .destination { font-size: 10px; }
     @media (max-width: 700px) {
       body { margin: 12px; }
       #board { float: none; width: 100%; }
@@ -56,7 +57,7 @@
     <thead>
       <tr>
         <th class="route">Route</th>
-        <th>Destination</th>
+        <th class="destination">Destination</th>
         <th class="time">In</th>
       </tr>
     </thead>

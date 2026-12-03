@@ -11,7 +11,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Then open `http://localhost:8080/kindle_display/12539` (or any RTD stop ID). The server listens on port 8080; set `PORT` to change it.
+Then open `http://localhost:8080/kindle_display/12539` (or any RTD stop ID). The server listens on port 8080; set `PORT` to change it. It restarts itself when a Python file changes. On the Kindle, run it with `RELOAD=0` to save memory and CPU.
 
 The map needs a TrueType font. It looks at `$MAP_FONT`, `assets/fonts/*.ttf`, the Kindle's `/usr/java/lib/fonts`, and common Linux font paths.
 

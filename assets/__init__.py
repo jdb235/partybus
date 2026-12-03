@@ -3,15 +3,18 @@
 Generates a PNG of a route (a straight line with stop names on its left)
 plus a JSON sidecar with every stop's pixel position and the x of each
 direction's bus lane, for drawing bus icons on top. Files are named after the
-route, the GTFS publication they were built from, and the size when it isn't
-the full Kindle screen:
+route, the GTFS publication they were built from, a short hash of the drawing
+code (render.py, gtfs.py, bus_icon.png), and the size when it isn't the full
+Kindle screen:
 
-    assets/generated/SKIP_20261201-160656.png             (1072x1448)
-    assets/generated/SKIP_20261201-160656_486x1388.png    (a display-page panel)
-    assets/generated/SKIP_20261201-160656_486x1388.json
+    assets/generated/SKIP_20261201-160656_3f9a1c.png             (1072x1448)
+    assets/generated/SKIP_20261201-160656_3f9a1c_486x1388.png    (a display-page panel)
+    assets/generated/SKIP_20261201-160656_3f9a1c_486x1388.json
 
-A new schedule from RTD gives a new name, so an outdated map is never reused;
-older files for the same route and size are deleted when the new one is made.
+A new schedule from RTD or a change to the drawing code gives a new name, so
+a name's content never changes: an outdated map is never reused, and browsers
+can cache a map without ever pairing an old image with a new layout. Older
+files for the same route and size are deleted when the new one is made.
 
 Kept separate from the proxy: main.py passes in rtd_proxy's GTFS zip downloader.
 
@@ -25,6 +28,7 @@ Kept separate from the proxy: main.py passes in rtd_proxy's GTFS zip downloader.
 """
 
 import glob
+import hashlib
 import io
 import json
 import os
@@ -54,13 +58,32 @@ def _size_suffix(width, height):
     return '' if (width, height) == (render.WIDTH, render.HEIGHT) else '_{}x{}'.format(width, height)
 
 
+# The files that decide how a map looks; their hash is part of every map's name.
+_CODE_FILES = [Path(__file__).resolve().parent / n for n in ('render.py', 'gtfs.py', 'bus_icon.png')]
+_code_hash = {'key': None, 'value': None}
+
+
+def code_hash():
+    """6 hex digits from the drawing code's contents, re-read only when a
+    file's modification time changes."""
+    key = tuple(f.stat().st_mtime for f in _CODE_FILES)
+    if key != _code_hash['key']:
+        h = hashlib.sha1()
+        for f in _CODE_FILES:
+            h.update(f.read_bytes())
+        _code_hash['key'], _code_hash['value'] = key, h.hexdigest()[:6]
+    return _code_hash['value']
+
+
 def asset_name(short_name, update_time, width=render.WIDTH, height=render.HEIGHT):
-    return '{}_{}{}'.format(_safe(short_name), update_time, _size_suffix(width, height))
+    return '{}_{}_{}{}'.format(_safe(short_name), update_time, code_hash(),
+                               _size_suffix(width, height))
 
 
 def _remove_outdated(assets_dir, keep_base, short_name, width, height):
-    """Delete this route's assets at this size from older GTFS publications."""
-    pattern = re.compile(r'^{}_[0-9]{{8}}(-[0-9]{{6}})?{}\.(png|json)$'.format(
+    """Delete this route's assets at this size from older GTFS publications
+    or older drawing code (including names from before the code hash)."""
+    pattern = re.compile(r'^{}_[0-9]{{8}}(-[0-9]{{6}})?(_[0-9a-f]{{6}})?{}\.(png|json)$'.format(
         re.escape(_safe(short_name)), re.escape(_size_suffix(width, height))))
     for path in glob.glob(str(Path(assets_dir) / (_safe(short_name) + '_*'))):
         name = os.path.basename(path)
@@ -158,7 +181,8 @@ def create_blueprint(get_gtfs_zip):
     def file(name):
         if not re.match(r'^[A-Za-z0-9_-]+\.(png|json)$', name):
             abort(404)
-        # A name changes with every GTFS publication, so its content never does.
+        # A name changes with the GTFS publication and the drawing code, so
+        # its content never does.
         return send_from_directory(OUTPUT_DIR, name, max_age=86400)
 
     @bp.route('/<route>.png')
